@@ -11,6 +11,9 @@ def select_cells(frame: pd.DataFrame, max_nodes: int = 1500) -> list[str]:
 
 
 def knn_edges(coords: np.ndarray, k: int = 8) -> tuple[np.ndarray, np.ndarray]:
+    k = min(k, len(coords) - 1)
+    if k < 1:
+        return np.empty((2, 0), dtype=np.int64), np.empty(0, dtype=np.float32)
     tree = BallTree(coords)
     distance, index = tree.query(coords, k=k + 1)
     rows: list[int] = []
@@ -34,7 +37,10 @@ def daily_tensor(
 ) -> tuple[np.ndarray, np.ndarray, list[str], np.ndarray]:
     sub = frame[frame["cell"].isin(cells)]
     sub = sub[sub["date"].notna()]
-    dates = sorted(sub["date"].unique().tolist())
+    observed_dates = frame["date"].dropna()
+    if observed_dates.empty or not cells:
+        raise ValueError("no dated observations or selected cells")
+    dates = pd.date_range(observed_dates.min(), observed_dates.max(), freq="D").strftime("%Y-%m-%d").tolist()
     date_index = {date: i for i, date in enumerate(dates)}
     cell_index = {cell: i for i, cell in enumerate(cells)}
 
