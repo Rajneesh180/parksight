@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 import torch
 from scipy.stats import wilcoxon
 from torch import nn
@@ -38,7 +39,14 @@ def run(
     np.random.seed(seed)
 
     frame = loader.load_violations(config.source_path(source) if source else config.RAW_DATA_PATH)
-    cells = graph.select_cells(frame, MAX_NODES)
+    dated = frame["date"].dropna()
+    if dated.empty:
+        raise ValueError("no dated observations")
+    calendar = pd.date_range(dated.min(), dated.max(), freq="D").strftime("%Y-%m-%d").tolist()
+    starts = windows.window_starts(len(calendar), LOOKBACK, HORIZON)
+    train_starts, val_starts, test_starts = windows.purged_split(starts, HORIZON)
+    training_end = calendar[train_starts[-1] + HORIZON - 1]
+    cells = graph.select_cells(frame[frame["date"] <= training_end], MAX_NODES)
     counts, severity, dates, coords = graph.daily_tensor(frame, cells)
     del frame
     gc.collect()
@@ -49,12 +57,6 @@ def run(
     counts_t = torch.from_numpy(counts)
     edge_index = torch.from_numpy(edge_index_np)
     edge_weight = torch.from_numpy(edge_weight_np)
-
-    starts = windows.window_starts(len(dates), LOOKBACK, HORIZON)
-    train_idx, val_idx, test_idx = windows.time_split(len(starts))
-    train_starts = [starts[i] for i in train_idx]
-    val_starts = [starts[i] for i in val_idx]
-    test_starts = [starts[i] for i in test_idx]
 
     def sequence(start: int) -> torch.Tensor:
         return features_t[start - LOOKBACK : start]
@@ -132,6 +134,9 @@ def run(
         )
 
     metrics = {
+        "evaluation_protocol": "train-only cell selection; purged target splits; daily calendar",
+        "training_end": training_end,
+        "test_start": dates[test_starts[0]],
         "nodes": len(cells),
         "test_windows": len(test_starts),
         "horizon_days": HORIZON,
