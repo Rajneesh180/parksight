@@ -35,8 +35,12 @@ CELL_DECIMALS = 3
 LAT_BOUNDS = (12.6, 13.4)
 LON_BOUNDS = (77.3, 77.9)
 SALT = os.environ.get("PARKSIGHT_SALT")
-if SALT is None:
-    raise RuntimeError("PARKSIGHT_SALT must be set; it keys the plate token and is never committed")
+
+def anonymization_salt() -> str:
+    salt = os.environ.get("PARKSIGHT_SALT")
+    if not salt or not salt.strip():
+        raise RuntimeError("PARKSIGHT_SALT must be set for raw data anonymization")
+    return salt
 
 SEVERITY: dict[str, float] = {
     "DOUBLE PARKING": 1.0,
