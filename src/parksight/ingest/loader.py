@@ -79,7 +79,7 @@ def load_violations(
     )
 
     if anonymize:
-        frame["vehicle_token"] = _tokenize(frame["vehicle_number"], config.SALT)
+        frame["vehicle_token"] = _tokenize(frame["vehicle_number"], config.anonymization_salt())
         frame = frame.drop(columns=["vehicle_number"])
 
     return frame.drop(columns=["violation_type"]).reset_index(drop=True)
