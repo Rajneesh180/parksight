@@ -36,6 +36,7 @@ weights = (
 st.sidebar.caption("Weights renormalise to 1 and re-rank hotspots and patrol placements live.")
 
 st.title("ParkSight")
+st.info("Historical research demo: citations from November 2023 to April 2024. Forecasts and backtests are archived experiments, not live predictions. The original forecast metrics predate leakage-prevention corrections and have not been regenerated.")
 st.caption(
     "Parking-congestion intelligence for Bengaluru enforcement. Scoped to logged "
     "enforcement activity; flow impact is an estimate, not a measurement."
@@ -55,14 +56,14 @@ if config.FINDINGS_PATH.exists():
 
     relocation = service.relocation()
     st.markdown(
-        f"**Emerging hotspots are disproportionately relocated patrols, not new problems.** "
+        f"**Emerging hotspots show elevated device continuity.** "
         f"The enforcement devices logging them were already active elsewhere "
         f"{relocation['observed_continuity']:.0%} of the time, vs a {relocation['device_base_rate']:.0%} "
         f"citywide base rate — a {relocation['lift']:+.0%} lift over chance "
-        f"(permutation p<{max(relocation['p_value'], 0.001):.3f}). So most apparent emergence is enforcement "
+        f"(historical permutation estimate {relocation['p_value']:.3f}). This is consistent with enforcement "
         f"shifting its gaze; only {relocation['genuine_emerging']} of {relocation['emerging_cells']} emerging "
         "cells are staffed mostly by new devices. ParkSight scores this so planners separate real "
-        "signal from patrol relocation."
+        "signal from possible patrol relocation."
     )
 
 impact = service.impact()
@@ -135,7 +136,7 @@ if config.FORECAST_PATH.exists():
     mae = metrics["mae"]
     volatile = metrics["mae_volatile_cells"]
 
-    st.subheader("Next-week forecast (residual temporal model)")
+    st.subheader("Archived seven-day forecast (residual temporal model)")
     one, two, three = st.columns(3)
     one.metric(
         "Forecast MAE",
@@ -158,9 +159,8 @@ if config.FORECAST_PATH.exists():
             f"± {seeds['temporal_std']:.2f}; it beats persistence on every one of {seeds['seeds']} seeds)."
         )
     st.caption(
-        "A per-cell temporal model learning the residual over a persistence baseline, significant "
-        "at p<0.001. A spatio-temporal graph variant was tested and dropped (it degraded accuracy), "
-        "and a Poisson gradient-boosted cross-check corroborates the gain. Trained on the full feed."
+        "Historical residual forecast versus persistence. Results are exploratory: the original "
+        "evaluation used overlapping target windows and full-period cell selection."
         + seed_note
     )
 
@@ -185,7 +185,7 @@ if config.FORECAST_PATH.exists():
     ).sort_values("next_week", ascending=False)
 
     predicted = forecast.head(150).copy()
-    peak = predicted["next_week"].max()
+    peak = max(float(predicted["next_week"].max()), 1e-12)
     predicted["radius"] = 60 + predicted["next_week"] * 0.9
     predicted["fill"] = predicted["next_week"].map(
         lambda value: [214, int(120 * (1 - value / peak)) + 30, 40, 175]
@@ -232,7 +232,7 @@ if config.FORECAST_PATH.exists():
         cal80 = next(row for row in conf["calibration"] if row["target"] == 0.8)
         st.caption(
             f"low_80 / high_80 are conformal 80% prediction intervals — empirically covering "
-            f"{cal80['empirical_coverage']:.0%} of held-out actuals out-of-sample (calibration verified)."
+            f"{cal80['empirical_coverage']:.0%} of actuals in retrospective calibration; not a prospective guarantee."
         )
     st.dataframe(table, use_container_width=True)
 
@@ -243,7 +243,7 @@ if backtest:
     nearest = min(team_grid, key=lambda value: abs(value - teams))
     row = next(item for item in grid if item["teams"] == nearest)
 
-    st.subheader("Out-of-sample validation — would deploying on the forecast have helped?")
+    st.subheader("Historical deployment backtest")
     one, two, three = st.columns(3)
     one.metric(
         f"Forecast-driven coverage ({nearest} teams)",
@@ -251,14 +251,14 @@ if backtest:
         f"+{row['forecast_uplift']:.1%} vs status-quo",
     )
     two.metric("Status-quo (last-week footprint)", f"{row['status_quo']:.1%}")
-    three.metric("Perfect-foresight ceiling", f"{row['oracle']:.1%}")
+    three.metric("Greedy hindsight reference", f"{row['oracle']:.1%}")
     st.caption(
         f"Across {backtest['n_windows']} held-out weeks, placing {nearest} teams on the forecast each week "
         f"would have reached {row['forecast']:.1%} of the following week's actual violations — "
         f"{row['headroom_captured']:.0%} of the gain available over deploying where you were last week. "
         "The ceiling is narrow because parking is highly persistent (Gini 0.84): last week already fixes most "
         "of next week, so the headroom is small and the model captures a real share of it. "
-        "The ceiling is a greedy oracle, so the share captured is an upper estimate."
+        "The reference is a greedy hindsight heuristic, not an exact optimal ceiling."
     )
     curve = pd.DataFrame(
         {
@@ -315,10 +315,10 @@ if shift:
         )
 
 intelligence = service.intelligence()
-hotspots = intelligence.hotspots.reset_index()
-plan = intelligence.plan(teams)
-coverage = intelligence.volume_coverage(plan)
-plan = plan.reset_index()
+ranking = intelligence.reprioritize(weights, teams)
+hotspots = ranking.hotspots.reset_index()
+coverage = ranking.coverage
+plan = ranking.plan.reset_index()
 
 st.subheader("Hotspot priority and patrol placements (full feed)")
 left, right = st.columns(2)
@@ -367,7 +367,7 @@ moving["signal"] = relocation_labels(moving["enforcement_continuity"])
 moving = moving.head(20)
 st.caption(
     "Enforcement-continuity is the share of patrol devices here that were already active elsewhere "
-    "last period. High values (“likely relocation”) mean the patrol moved, not that a new problem "
+    "last period. High values (“likely relocation”) suggest possible patrol relocation, rather than proving a new problem "
     "appeared; “genuine signal” cells are where most enforcement is new and warrant a real look."
 )
 st.dataframe(
