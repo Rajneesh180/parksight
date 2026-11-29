@@ -16,9 +16,19 @@ def _coverage_matrix(coords: np.ndarray, reach: float) -> tuple[csr_matrix, np.n
     return matrix, neighbours
 
 
+def _validate(coords: np.ndarray, value: np.ndarray, reach: float) -> None:
+    if coords.ndim != 2 or coords.shape[1] != 2 or value.shape != (len(coords),):
+        raise ValueError("expected (n, 2) coordinates and n weights")
+    if not np.isfinite(coords).all() or not np.isfinite(value).all():
+        raise ValueError("coordinates and weights must be finite")
+    if (value < 0).any() or not np.isfinite(reach) or reach < 0:
+        raise ValueError("weights and reach must be nonnegative")
+
+
 def greedy_indices(
     coords: np.ndarray, value: np.ndarray, teams: int, reach: float = _REACH_DEGREES
 ) -> tuple[list[int], list[float], list[float]]:
+    _validate(coords, value, reach)
     if len(coords) == 0 or teams < 1:
         return [], [], []
     coverage, neighbours = _coverage_matrix(coords, reach)
@@ -50,7 +60,8 @@ def greedy_indices(
 def covered_fraction(
     coords: np.ndarray, centres: np.ndarray, value: np.ndarray, reach: float = _REACH_DEGREES
 ) -> float:
-    if len(centres) == 0 or value.sum() == 0:
+    _validate(coords, value, reach)
+    if len(coords) == 0 or len(centres) == 0 or value.sum() == 0:
         return 0.0
     reached = np.unique(np.concatenate(BallTree(coords).query_radius(centres, r=reach)))
     return float(value[reached].sum() / value.sum())
