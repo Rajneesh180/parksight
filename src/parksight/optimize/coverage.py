@@ -75,8 +75,8 @@ def maximal_coverage(
             marginal_gain=pd.Series(dtype=float), cumulative_share=pd.Series(dtype=float)
         )
 
-    coords = cells[["latitude", "longitude"]].to_numpy()
-    chosen, gains, shares = greedy_indices(coords, cells[value].to_numpy(), teams, reach)
+    coords = cells[["latitude", "longitude"]].to_numpy(dtype=float, na_value=np.nan)
+    chosen, gains, shares = greedy_indices(coords, cells[value].to_numpy(dtype=float, na_value=np.nan), teams, reach)
     plan = cells.iloc[chosen].copy()
     plan["marginal_gain"] = gains
     plan["cumulative_share"] = shares
@@ -93,8 +93,8 @@ def covered_value(
     if plan.empty or cells.empty:
         return 0.0
     return covered_fraction(
-        cells[["latitude", "longitude"]].to_numpy(),
-        plan[["latitude", "longitude"]].to_numpy(),
-        cells[value].to_numpy(),
+        cells[["latitude", "longitude"]].to_numpy(dtype=float, na_value=np.nan),
+        plan[["latitude", "longitude"]].to_numpy(dtype=float, na_value=np.nan),
+        cells[value].to_numpy(dtype=float, na_value=np.nan),
         reach,
     )
