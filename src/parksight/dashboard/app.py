@@ -35,6 +35,9 @@ weights = (
 )
 st.sidebar.caption("Weights renormalise to 1 and re-rank hotspots and patrol placements live.")
 
+if not weight_total:
+    st.sidebar.info("All weights are zero. The ranking uses the default weights (0.40, 0.30, 0.20, 0.10).")
+
 st.title("ParkSight")
 st.info("Historical research demo: citations from November 2023 to April 2024. Forecasts and backtests are archived experiments, not live predictions. The original forecast metrics predate leakage-prevention corrections and have not been regenerated.")
 st.caption(
@@ -168,7 +171,7 @@ if config.FORECAST_PATH.exists():
     st.metric(
         "Next-week patrol coverage",
         f"{deployment.greedy_coverage:.0%} of forecast volume",
-        f"+{deployment.greedy_coverage - deployment.naive_coverage:.0%} vs naive top-K",
+        f"{deployment.greedy_coverage - deployment.naive_coverage:+.0%} vs naive top-K",
     )
     placements = deployment.plan.assign(fill=[[24, 96, 204, 230]] * len(deployment.plan))
 
@@ -244,11 +247,13 @@ if backtest:
     row = next(item for item in grid if item["teams"] == nearest)
 
     st.subheader("Historical deployment backtest")
+    if teams != nearest:
+        st.caption(f"The archived backtest reports the nearest evaluated team count ({nearest}) to the selected {teams}.")
     one, two, three = st.columns(3)
     one.metric(
         f"Forecast-driven coverage ({nearest} teams)",
         f"{row['forecast']:.1%}",
-        f"+{row['forecast_uplift']:.1%} vs status-quo",
+        f"{row['forecast_uplift']:+.1%} vs status-quo",
     )
     two.metric("Status-quo (last-week footprint)", f"{row['status_quo']:.1%}")
     three.metric("Greedy hindsight reference", f"{row['oracle']:.1%}")
@@ -276,7 +281,7 @@ if shift:
     a, b, c = st.columns(3)
     a.metric("Enforcement before 2pm", f"{1 - shift['unenforced_after_14h_share']:.0%}", "afternoon is a blind spot", delta_color="off")
     b.metric("Busy cells peaking off-shift", f"{shift['peak_shift_differs_share']:.0%}")
-    c.metric("Shift-aware coverage", f"{shift['shift_aware_coverage']:.1%}", f"+{shift['uplift']:.1%} vs static plan")
+    c.metric("Shift-aware coverage", f"{shift['shift_aware_coverage']:.1%}", f"{shift['uplift']:+.1%} vs static plan")
     st.caption(
         "Enforcement runs in two windows — night (00–06) and day (07–13); the afternoon and evening are "
         "effectively unmonitored. A third of busy cells are hottest in a different window than the city overall, "
